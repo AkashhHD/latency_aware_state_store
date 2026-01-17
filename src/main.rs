@@ -12,6 +12,7 @@ use fifo_scheduler::FifoScheduler;
 use raft_stub::commit_to_raft;
 use metrics::Metrics;
 use std::sync::{Arc, Mutex};
+use rand::Rng;
 
 
 // use std::thread;
@@ -19,17 +20,26 @@ use std::sync::{Arc, Mutex};
 use std::{thread, time::{Duration, Instant}};
 
 const TOTAL_REQUESTS: u64 = 100000;
-const ARRIVAL_DELAY_MICROS: u64 = 200; // fast arrivals
-const RAFT_DELAY_MS: u64 = 5;          // slow processing
-const BURST_START: u64 = 300;
-const BURST_END: u64 = 700;
+// const ARRIVAL_DELAY_MICROS: u64 = 200; // fast arrivals
+// const RAFT_DELAY_MS: u64 = 5;          // slow processing
+const BURST_START: u64 = 1000;
+const BURST_END: u64 = 2500;
+
 
 
 fn generate_workload() -> Vec<Request> {
+    let mut rng = rand::thread_rng();
     let mut requests = Vec::new();
 
     for i in 0..TOTAL_REQUESTS {
-        let priority = if i >= BURST_START && i <= BURST_END && i % 5 == 0 {
+        let mut is_critical = rng.gen_bool(0.10); // 2% baseline
+
+        // Volatility burst
+        if i >= BURST_START && i <= BURST_END {
+            is_critical |= rng.gen_bool(0.30); // 20% during spike
+        }
+
+        let priority = if is_critical {
             Priority::Critical
         } else {
             Priority::Normal
@@ -50,6 +60,8 @@ fn generate_workload() -> Vec<Request> {
 
     requests
 }
+
+
 
 fn run_fifo(requests: Vec<Request>) {
     use std::thread;
@@ -79,7 +91,7 @@ fn run_fifo(requests: Vec<Request>) {
         loop {
             let req_opt = consumer_scheduler.lock().unwrap().dequeue();
             if let Some(req) = req_opt {
-                commit_to_raft(&req);
+                commit_to_raft();
                 let start = req.created_at.unwrap();
                 let is_critical = matches!(req.priority, Priority::Critical);
                 consumer_metrics.lock()
@@ -129,7 +141,7 @@ fn run_priority(requests: Vec<Request>) {
         loop {
             let req_opt = consumer_scheduler.lock().unwrap().dequeue();
             if let Some(req) = req_opt {
-                commit_to_raft(&req);
+                commit_to_raft();
                 let start = req.created_at.unwrap();
                 let is_critical = matches!(req.priority, Priority::Critical);
                 consumer_metrics.lock()

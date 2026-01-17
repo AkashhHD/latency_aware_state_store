@@ -292,6 +292,7 @@ name = "latency_aware_state_store"
 version = "0.1.0"
 dependencies = [
  "openraft",
+ "rand",
  "serde",
  "tokio",
 ]
