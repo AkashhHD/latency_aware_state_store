@@ -1,8 +1,10 @@
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::time::Duration;
 
 pub struct Metrics {
-    pub critical: Vec<Duration>,
-    pub normal: Vec<Duration>,
+    critical: Vec<Duration>,
+    normal: Vec<Duration>,
 }
 
 impl Metrics {
@@ -21,27 +23,51 @@ impl Metrics {
         }
     }
 
-    fn percentile(data: &mut Vec<Duration>, p: f64) -> Duration {
+    fn percentile(data: &mut [Duration], p: f64) -> f64 {
+        if data.is_empty() {
+            return 0.0;
+        }
         data.sort();
-        let idx = ((p / 100.0) * data.len() as f64).ceil() as usize - 1;
-        data[idx]
+        let idx = ((data.len() as f64) * p).ceil() as usize - 1;
+        data[idx.min(data.len() - 1)].as_secs_f64()
     }
 
-    pub fn report(&mut self, label: &str) {
-        println!("\n=== {} ===", label);
+    pub fn write_csv(
+        &mut self,
+        experiment: &str,
+        system: &str,
+        file: &str,
+    ) {
+        let mut f = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(file)
+            .unwrap();
 
-        if !self.critical.is_empty() {
-            println!("CRITICAL:");
-            println!("  p50: {:?}", Self::percentile(&mut self.critical, 50.0));
-            println!("  p95: {:?}", Self::percentile(&mut self.critical, 95.0));
-            println!("  p99: {:?}", Self::percentile(&mut self.critical, 99.0));
+        if self.critical.len() > 0 {
+            let mut c = self.critical.clone();
+            writeln!(
+                f,
+                "{},{},critical,{:.6},{:.6},{:.6}",
+                experiment,
+                system,
+                Self::percentile(&mut c, 0.50),
+                Self::percentile(&mut c, 0.95),
+                Self::percentile(&mut c, 0.99),
+            ).unwrap();
         }
 
-        if !self.normal.is_empty() {
-            println!("NORMAL:");
-            println!("  p50: {:?}", Self::percentile(&mut self.normal, 50.0));
-            println!("  p95: {:?}", Self::percentile(&mut self.normal, 95.0));
-            println!("  p99: {:?}", Self::percentile(&mut self.normal, 99.0));
+        if self.normal.len() > 0 {
+            let mut n = self.normal.clone();
+            writeln!(
+                f,
+                "{},{},normal,{:.6},{:.6},{:.6}",
+                experiment,
+                system,
+                Self::percentile(&mut n, 0.50),
+                Self::percentile(&mut n, 0.95),
+                Self::percentile(&mut n, 0.99),
+            ).unwrap();
         }
     }
 }

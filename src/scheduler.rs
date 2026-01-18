@@ -42,4 +42,9 @@ impl Scheduler {
         // 3️⃣ Default FIFO for normal requests
         self.normal_queue.pop_front()
     }
+
+    // ✅ THIS is where is_empty belongs
+    pub fn is_empty(&self) -> bool {
+        self.critical_queue.is_empty() && self.normal_queue.is_empty()
+    }
 }
